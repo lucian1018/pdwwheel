@@ -6,6 +6,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 
 from backend.catalog_service import CatalogService
 from backend.config import Settings
+from backend.dealer_api import create_dealer_api
 from backend.excel_service import ExcelStockService, StockFileNotFoundError
 
 
@@ -16,6 +17,7 @@ PUBLIC_DIRECTORIES = ("assets", "public")
 def create_app(settings: Settings | None = None) -> Flask:
     settings = settings or Settings.local()
     app = Flask(__name__, static_folder=None)
+    app.register_blueprint(create_dealer_api(settings))
 
     catalog_service = CatalogService(settings)
     stock_service = ExcelStockService(settings)

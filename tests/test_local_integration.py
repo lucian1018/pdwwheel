@@ -5,10 +5,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 
 from openpyxl import Workbook
 
-from backend.catalog_service import CatalogService
+from backend.catalog_service import CatalogService, IMAGE_EXTENSIONS
+from backend.config import PROJECT_ROOT
 from backend.excel_service import ExcelStockService, StockFileNotFoundError
 from server import app
 
@@ -151,8 +153,12 @@ class StaticFileSecurityTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 404)
                 response.close()
 
-        response = client.get("/public/images/wheels/21/050.jpg")
+        # The assortment changes; exercise a real public photo instead of a retired model.
+        wheels = PROJECT_ROOT / "public" / "images" / "wheels"
+        photo = next(p for p in wheels.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS)
+        response = client.get("/" + quote(photo.relative_to(PROJECT_ROOT).as_posix()))
         self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.mimetype.startswith("image/"))
         response.close()
 
 
