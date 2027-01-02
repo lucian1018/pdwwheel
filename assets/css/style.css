@@ -399,7 +399,6 @@ h1, h2, h3, p { margin-top: 0; }
 .product-card__body { padding: 19px 20px 20px; }
 .product-card__heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
 .product-card__heading h2 { margin: 0; font-family: var(--font-primary); font-size: 26px; line-height: 1; }
-.product-card__heading span { color: var(--accent-dark); font-size: 10px; font-weight: 750; white-space: nowrap; }
 .product-card__finish { min-height: 22px; margin: 8px 0 16px; color: var(--muted); font-size: 12px; }
 .product-card__specs {
   display: grid;
@@ -414,7 +413,6 @@ h1, h2, h3, p { margin-top: 0; }
 .product-card__specs small { color: var(--muted); font-size: 11px; font-weight: 700; }
 .product-card__specs strong { font-size: 13px; font-weight: 700; }
 .product-card__specs strong span { color: var(--muted); font-size: 10px; font-weight: 500; }
-.product-card__more { display: block; margin-top: 10px; color: var(--accent-dark); font-size: 12px; font-weight: 700; }
 
 .empty-state { max-width: 500px; margin: 90px auto; text-align: center; }
 .empty-state > span { color: var(--accent-dark); font-size: 9px; font-weight: 800; letter-spacing: .25em; }
@@ -476,8 +474,6 @@ dialog.product-modal::backdrop { background: rgba(5,7,8,.82); backdrop-filter: b
 #modalTitle { margin: 0; font-family: var(--font-primary); font-size: 46px; line-height: 1; }
 .modal-subtitle { margin: 10px 0 30px; color: var(--muted); font-size: 13px; }
 .variant-heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding-top: 22px; border-top: 1px solid var(--line); }
-.variant-heading div { display: flex; align-items: center; gap: 10px; }
-.variant-heading div > span { color: var(--muted); font-size: 11px; }
 .variant-heading > small { color: #93999b; font-size: 9px; }
 .variant-table-wrap { max-height: 260px; margin-top: 14px; overflow: auto; border: 1px solid #e3dfd7; border-radius: var(--radius-sm); }
 .variant-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }

@@ -1,8 +1,6 @@
 const PAGE_SIZE = 24;
-const CARD_SPEC_LIMIT = 2;
 
 let allProducts = [];
-let catalogItems = [];
 let filteredItems = [];
 let renderedCount = 0;
 let activeModalItem = null;
@@ -25,8 +23,7 @@ if (document.readyState === 'loading') {
 
 async function init() {
   try {
-    allProducts = await loadProducts();
-    catalogItems = groupProducts(allProducts);
+    allProducts = buildCatalog(await loadProducts());
 
     document.getElementById('modelCount').textContent = new Set(allProducts.map((item) => item.model)).size;
     document.getElementById('specCount').textContent = allProducts.length;
@@ -68,44 +65,46 @@ async function loadProducts() {
   }
 }
 
-function groupProducts(products) {
+function styleKey(product) {
+  return JSON.stringify([product.model, product.look, product.category]);
+}
+
+function buildCatalog(products) {
   const groups = new Map();
 
   products.forEach((product) => {
-    const key = JSON.stringify([product.model, product.look, product.category]);
+    const key = styleKey(product);
     if (!groups.has(key)) {
-      groups.set(key, {
-        model: product.model,
-        look: product.look,
-        category: product.category,
-        image: product.image,
-        imageUrl: product.imageUrl || '',
-        variants: [],
-      });
+      groups.set(key, { model: product.model, imageUrl: '', products: new Map() });
     }
 
     const group = groups.get(key);
-    if (!group.image && product.image) group.image = product.image;
     if (!group.imageUrl && product.imageUrl) group.imageUrl = product.imageUrl;
 
-    const specKey = JSON.stringify(product.spec);
-    if (!group.variants.some((variant) => JSON.stringify(variant) === specKey)) {
-      group.variants.push(product.spec);
+    const { spec } = product;
+    const specKey = JSON.stringify([spec['吋'], spec['孔徑'], spec['J值'], spec['ET值'], spec['中心孔']]);
+    const existing = group.products.get(specKey);
+    if (!existing || (!existing.imageUrl && product.imageUrl)) {
+      group.products.set(specKey, product);
     }
   });
 
+  // 同款相鄰排列，每個規格保留自己的圖片，缺圖才沿用同款照片。
   return [...groups.values()]
-    .map((item) => ({ ...item, variants: sortVariants(item.variants) }))
-    .sort((a, b) => a.model.localeCompare(b.model, 'zh-Hant', { numeric: true }));
+    .sort((a, b) => a.model.localeCompare(b.model, 'zh-Hant', { numeric: true }))
+    .flatMap((group) => [...group.products.values()]
+      .sort(compareSpecs)
+      .map((product) => ({ ...product, imageUrl: product.imageUrl || group.imageUrl })));
 }
 
-function sortVariants(variants) {
-  return [...variants].sort((a, b) => (
+function compareSpecs({ spec: a }, { spec: b }) {
+  return (
     Number(a['吋']) - Number(b['吋']) ||
     a['孔徑'].localeCompare(b['孔徑'], 'zh-Hant', { numeric: true }) ||
     Number(a['J值']) - Number(b['J值']) ||
-    Number(a['ET值']) - Number(b['ET值'])
-  ));
+    Number(a['ET值']) - Number(b['ET值']) ||
+    Number(a['中心孔']) - Number(b['中心孔'])
+  );
 }
 
 function renderFilterButtons() {
@@ -175,27 +174,23 @@ function syncFilterControls() {
 }
 
 function applyFilters() {
-  filteredItems = catalogItems.flatMap((item) => {
+  filteredItems = allProducts.filter((item) => {
     const searchTarget = `${item.model} ${item.look} ${item.category}`.toLowerCase();
     const matchesSearch = !currentFilters.search || searchTarget.includes(currentFilters.search.toLowerCase());
     const matchesCategory = !currentFilters.category || item.category === currentFilters.category;
-    if (!matchesSearch || !matchesCategory) return [];
-
-    const matchingVariants = item.variants.filter((spec) => (
+    const { spec } = item;
+    return matchesSearch && matchesCategory &&
       (!currentFilters.size || spec['吋'] === currentFilters.size) &&
       (!currentFilters.j || normalizeNumericFilterValue(spec['J值']) === currentFilters.j) &&
-      (!currentFilters.pcd || spec['孔徑'] === currentFilters.pcd)
-    ));
-
-    return matchingVariants.length ? [{ ...item, visibleVariants: matchingVariants }] : [];
+      (!currentFilters.pcd || spec['孔徑'] === currentFilters.pcd);
   });
 
   renderedCount = 0;
   document.getElementById('grid')?.replaceChildren();
 
-  const visibleSpecs = filteredItems.reduce((total, item) => total + item.visibleVariants.length, 0);
+  const styleCount = new Set(filteredItems.map(styleKey)).size;
   const resultCounter = document.getElementById('resultCounter');
-  if (resultCounter) resultCounter.textContent = `共 ${filteredItems.length} 款 / ${visibleSpecs} 種規格`;
+  if (resultCounter) resultCounter.textContent = `共 ${styleCount} 款 / ${filteredItems.length} 種規格`;
 
   const emptyState = document.getElementById('emptyState');
   emptyState?.classList.toggle('hidden', filteredItems.length > 0);
@@ -220,7 +215,8 @@ function createProductCard(item) {
   const card = document.createElement('button');
   card.type = 'button';
   card.className = 'product-card';
-  card.setAttribute('aria-label', `查看 ${item.model} ${item.look || ''} 規格`);
+  const { spec } = item;
+  card.setAttribute('aria-label', `查看 ${item.model} ${item.look || ''} 規格，${formatSpec(spec)}`);
 
   const media = document.createElement('div');
   media.className = 'product-card__media';
@@ -231,32 +227,21 @@ function createProductCard(item) {
   media.appendChild(badge);
   setProductImage(media, getProductImageSource(item), `${item.model} ${item.look || ''}`, item.model);
 
-  const preview = item.visibleVariants.slice(0, CARD_SPEC_LIMIT);
-  const remaining = item.visibleVariants.length - preview.length;
-  const descriptions = preview.map((spec) =>
-    `${spec['吋']} 吋，PCD ${spec['孔徑']}，${spec['J值']}J，ET ${spec['ET值']}，中心孔 ${spec['中心孔']} mm`
-  );
-  card.setAttribute('aria-description', descriptions.join('；'));
-
   const body = document.createElement('div');
   body.className = 'product-card__body';
   body.innerHTML = `
     <div class="product-card__heading">
       <h2>${escapeHtml(item.model)}</h2>
-      <span>${item.visibleVariants.length} 種規格</span>
     </div>
     <p class="product-card__finish">${escapeHtml(item.look || '表面處理待確認')}</p>
     <div class="product-card__specs">
       <small>吋數</small><small>PCD</small><small>J 值</small><small>ET</small><small>中心孔</small>
-      ${preview.map((spec) => `
-        <strong>${escapeHtml(spec['吋'])}″</strong>
-        <strong>${escapeHtml(spec['孔徑'])}</strong>
-        <strong>${escapeHtml(spec['J值'])}J</strong>
-        <strong>${escapeHtml(spec['ET值'])}</strong>
-        <strong>${escapeHtml(spec['中心孔'])} <span>mm</span></strong>
-      `).join('')}
+      <strong>${escapeHtml(spec['吋'])}″</strong>
+      <strong>${escapeHtml(spec['孔徑'])}</strong>
+      <strong>${escapeHtml(spec['J值'])}J</strong>
+      <strong>${escapeHtml(spec['ET值'])}</strong>
+      <strong>${escapeHtml(spec['中心孔'])} <span>mm</span></strong>
     </div>
-    ${remaining ? `<span class="product-card__more">另有 ${remaining} 組規格，點開查看 →</span>` : ''}
   `;
 
   card.append(media, body);
@@ -266,8 +251,7 @@ function createProductCard(item) {
 
 function getProductImageSource(item) {
   if (item.imageUrl) return item.imageUrl;
-  const firstVariant = item.visibleVariants?.[0] || item.variants?.[0];
-  const size = firstVariant?.['吋'];
+  const size = item.spec['吋'];
   return item.image && size
     ? `./public/images/wheels/${encodeURIComponent(size)}/${encodeURIComponent(item.image)}`
     : '';
@@ -312,44 +296,37 @@ function openModal(item) {
   document.getElementById('modalCategory').textContent = item.category || 'ALLOY WHEEL';
   document.getElementById('modalTitle').textContent = item.model;
   document.getElementById('modalSubtitle').textContent = item.look || '表面處理待確認';
-  document.getElementById('modalVariantCount').textContent = `共 ${item.visibleVariants.length} 種`;
 
   const modalMedia = document.getElementById('modalMedia');
   setProductImage(modalMedia, getProductImageSource(item), `${item.model} ${item.look || ''}`, item.model);
 
-  const tbody = document.getElementById('modalVariants');
-  tbody.replaceChildren();
-  sortVariants(item.visibleVariants).forEach((spec) => {
-    const row = document.createElement('tr');
-    row.innerHTML = `
-      <td>${escapeHtml(spec['吋'])}"</td>
-      <td>${escapeHtml(spec['孔徑'])}</td>
-      <td>${escapeHtml(spec['J值'])}J</td>
-      <td>ET ${escapeHtml(spec['ET值'])}</td>
-      <td>${escapeHtml(spec['中心孔'])}</td>
-    `;
-    tbody.appendChild(row);
-  });
+  const { spec } = item;
+  const row = document.createElement('tr');
+  row.innerHTML = `
+    <td>${escapeHtml(spec['吋'])}"</td>
+    <td>${escapeHtml(spec['孔徑'])}</td>
+    <td>${escapeHtml(spec['J值'])}J</td>
+    <td>ET ${escapeHtml(spec['ET值'])}</td>
+    <td>${escapeHtml(spec['中心孔'])}</td>
+  `;
+  document.getElementById('modalVariants').replaceChildren(row);
 
   modal.showModal();
 }
 
+function formatSpec(spec) {
+  return `${spec['吋']}吋 / PCD ${spec['孔徑']} / ${spec['J值']}J / ET ${spec['ET值']} / 中心孔 ${spec['中心孔']} mm`;
+}
+
 async function copyInquiryInformation() {
   if (!activeModalItem) return;
-
-  const variants = sortVariants(activeModalItem.visibleVariants);
-  const lines = variants.slice(0, 12).map((spec) => (
-    `${spec['吋']}吋 / PCD ${spec['孔徑']} / ${spec['J值']}J / ET ${spec['ET值']} / 中心孔 ${spec['中心孔']}`
-  ));
-  if (variants.length > 12) lines.push(`其他 ${variants.length - 12} 種規格請由門市確認`);
 
   const text = [
     '北德文鋁圈｜門市詢價',
     `型號：${activeModalItem.model}`,
     `表面處理：${activeModalItem.look || '待確認'}`,
     `製程：${activeModalItem.category || '待確認'}`,
-    '可選規格：',
-    ...lines,
+    `詢價規格：${formatSpec(activeModalItem.spec)}`,
     '',
     '車型／年份：（請填寫）',
     '現有輪胎規格：（請填寫）',
