@@ -92,9 +92,16 @@ function buildCatalog(products) {
   // 同款相鄰排列，每個規格保留自己的圖片，缺圖才沿用同款照片。
   return [...groups.values()]
     .sort((a, b) => a.model.localeCompare(b.model, 'zh-Hant', { numeric: true }))
-    .flatMap((group) => [...group.products.values()]
-      .sort(compareSpecs)
-      .map((product) => ({ ...product, imageUrl: product.imageUrl || group.imageUrl })));
+    .flatMap((group) => {
+      const items = [...group.products.values()].sort(compareSpecs);
+      // 同款圖卡共用完整規格表，不受列表篩選或分頁影響。
+      const styleSpecs = items.map((item) => item.spec);
+      return items.map((product) => ({
+        ...product,
+        imageUrl: product.imageUrl || group.imageUrl,
+        styleSpecs,
+      }));
+    });
 }
 
 function compareSpecs({ spec: a }, { spec: b }) {
@@ -300,18 +307,28 @@ function openModal(item) {
   const modalMedia = document.getElementById('modalMedia');
   setProductImage(modalMedia, getProductImageSource(item), `${item.model} ${item.look || ''}`, item.model);
 
-  const { spec } = item;
-  const row = document.createElement('tr');
-  row.innerHTML = `
-    <td>${escapeHtml(spec['吋'])}"</td>
-    <td>${escapeHtml(spec['孔徑'])}</td>
-    <td>${escapeHtml(spec['J值'])}J</td>
-    <td>ET ${escapeHtml(spec['ET值'])}</td>
-    <td>${escapeHtml(spec['中心孔'])}</td>
-  `;
-  document.getElementById('modalVariants').replaceChildren(row);
+  document.getElementById('modalVariantCount').textContent = `共 ${item.styleSpecs.length} 種`;
+  const tbody = document.getElementById('modalVariants');
+  const rows = item.styleSpecs.map((spec) => {
+    const row = document.createElement('tr');
+    if (spec === item.spec) row.setAttribute('aria-current', 'true');
+    row.innerHTML = `
+      <td>${escapeHtml(spec['吋'])}"</td>
+      <td>${escapeHtml(spec['孔徑'])}</td>
+      <td>${escapeHtml(spec['J值'])}J</td>
+      <td>ET ${escapeHtml(spec['ET值'])}</td>
+      <td>${escapeHtml(spec['中心孔'])}</td>
+    `;
+    return row;
+  });
+  tbody.replaceChildren(...rows);
 
   modal.showModal();
+
+  // 只捲動規格表，讓長表格中的詢價列也能直接看見。
+  const selected = tbody.querySelector('[aria-current="true"]');
+  const viewport = tbody.closest('.variant-table-wrap');
+  viewport.scrollTop = selected.offsetTop - (viewport.clientHeight - selected.offsetHeight) / 2;
 }
 
 function formatSpec(spec) {
