@@ -1,4 +1,5 @@
 const PAGE_SIZE = 24;
+const CARD_SPEC_LIMIT = 2;
 
 let allProducts = [];
 let catalogItems = [];
@@ -230,8 +231,12 @@ function createProductCard(item) {
   media.appendChild(badge);
   setProductImage(media, getProductImageSource(item), `${item.model} ${item.look || ''}`, item.model);
 
-  const sizes = uniqueSorted(item.visibleVariants.map((spec) => spec['吋']), true);
-  const pcds = uniqueSorted(item.visibleVariants.map((spec) => spec['孔徑']));
+  const preview = item.visibleVariants.slice(0, CARD_SPEC_LIMIT);
+  const remaining = item.visibleVariants.length - preview.length;
+  const descriptions = preview.map((spec) =>
+    `${spec['吋']} 吋，PCD ${spec['孔徑']}，${spec['J值']}J，ET ${spec['ET值']}，中心孔 ${spec['中心孔']} mm`
+  );
+  card.setAttribute('aria-description', descriptions.join('；'));
 
   const body = document.createElement('div');
   body.className = 'product-card__body';
@@ -242,9 +247,16 @@ function createProductCard(item) {
     </div>
     <p class="product-card__finish">${escapeHtml(item.look || '表面處理待確認')}</p>
     <div class="product-card__specs">
-      <div><small>SIZE</small><strong>${escapeHtml(sizes.map((size) => `${size}"`).join(' / '))}</strong></div>
-      <div><small>PCD</small><strong>${escapeHtml(pcds.join(' / '))}</strong></div>
+      <small>吋數</small><small>PCD</small><small>J 值</small><small>ET</small><small>中心孔</small>
+      ${preview.map((spec) => `
+        <strong>${escapeHtml(spec['吋'])}″</strong>
+        <strong>${escapeHtml(spec['孔徑'])}</strong>
+        <strong>${escapeHtml(spec['J值'])}J</strong>
+        <strong>${escapeHtml(spec['ET值'])}</strong>
+        <strong>${escapeHtml(spec['中心孔'])} <span>mm</span></strong>
+      `).join('')}
     </div>
+    ${remaining ? `<span class="product-card__more">另有 ${remaining} 組規格，點開查看 →</span>` : ''}
   `;
 
   card.append(media, body);
